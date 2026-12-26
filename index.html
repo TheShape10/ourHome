@@ -169,9 +169,11 @@ const TERRACES = [
   [[11.95,1.47],[13.3,1.47],[13.3,13.32],[11.95,13.32]]
 ];
 const STAIR = { x:[4.70,7.15], z:[-0.20,3.70] };
-// Scala d'ingresso esterna: parte dal balcone ovest e scende verso sud per 3,20 m
+// Scala d'ingresso esterna: parte dal balcone ovest e scende verso nord per 3,20 m.
+// Le quote z qui sotto sono speculari: north(z) le riporta sulla pianta
 const ENTRY = { x:[13.30,14.50], top:6.75, end:8.25, foot:1.35, pad:-.90, drop:3.20, risers:19 };
-const OUTLINE = [...TERRACES.flat(), [ENTRY.x[1], ENTRY.end], [ENTRY.x[1], ENTRY.pad]];
+const north = z => ENTRY.top + ENTRY.end - z;
+const OUTLINE = [...TERRACES.flat(), [ENTRY.x[1], ENTRY.top], [ENTRY.x[1], north(ENTRY.pad)]];
 const CENTER = new THREE.Vector3(5.9, 0, 6.43);
 const AIM = new THREE.Vector3(5.9, 0, 7.3); // punto attorno a cui ruota la vista
 
@@ -560,13 +562,13 @@ shaft.position.set(5.925, -1.812, 1.75); scene.add(shaft);
 const ironMat = std({ color:0x2b3232, roughness:.5, metalness:.3 }), treadMat = std({ color:0xdcd6c9, roughness:.9 });
 {
   const [x0, x1] = ENTRY.x, y0 = -.03, r = ENTRY.drop/ENTRY.risers, T = .30, z0 = ENTRY.top, base = y0 - ENTRY.drop;
-  const box = (w, h, d, x, y, z, m = ironMat) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; statics.add(b); return b; };
+  const box = (w, h, d, x, y, z, m = ironMat) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, north(z)); b.castShadow = b.receiveShadow = true; statics.add(b); return b; };
   const line = z => y0 - r/2 - (z0-z)*r/T;                     // pendenza della scala
   for (let i = 0; i < ENTRY.risers-1; i++) {
     const y = y0 - r*(i+1), z = z0 - T*(i+.5);
     box(x1-x0-.10, .045, T+.02, (x0+x1)/2, y-.0225, z, treadMat); box(x1-x0-.16, .004, .035, (x0+x1)/2, y+.001, z-T/2+.03);
   }
-  const zm = (z0+ENTRY.foot)/2, run = z0-ENTRY.foot, rise = line(z0)-line(ENTRY.foot), len = Math.hypot(run, rise), tilt = -Math.atan2(rise, run);
+  const zm = (z0+ENTRY.foot)/2, run = z0-ENTRY.foot, rise = line(z0)-line(ENTRY.foot), len = Math.hypot(run, rise), tilt = Math.atan2(rise, run);
   for (const x of [x0+.03, x1-.03]) {
     box(.05, .26, len, x, line(zm)-.10, zm).rotation.x = tilt; box(.045, .04, len, x, line(zm)+1.0, zm).rotation.x = tilt;
     for (let z = z0-.075; z > ENTRY.foot; z -= .15) box(.014, 1.0, .014, x, line(z)+.5, z);
@@ -579,7 +581,20 @@ const ironMat = std({ color:0x2b3232, roughness:.5, metalness:.3 }), treadMat = 
   for (let x = x0+.075; x < x1-.05; x += .15) box(.014, 1.0, .014, x, y0+.5, ENTRY.end-.03);
   for (const x of [x0+.10, x1-.10]) for (const z of [z0+.10, ENTRY.end-.10]) box(.08, ENTRY.drop-.2, .08, x, base+(ENTRY.drop-.2)/2, z);
   box(x1-x0+.30, .04, ENTRY.foot-ENTRY.pad, (x0+x1)/2, base+.005, (ENTRY.foot+ENTRY.pad)/2, treadMat);   // piazzola ai piedi della scala
-  EDGES.push([x0, x0+.06, ENTRY.pad, z0], [x1-.06, x1, ENTRY.pad, ENTRY.end], [x0, x1, ENTRY.end-.06, ENTRY.end], [x0, x1, ENTRY.pad-.06, ENTRY.pad]);
+  for (const [a, b, c, e] of [[x0, x0+.06, ENTRY.pad, z0], [x1-.06, x1, ENTRY.pad, ENTRY.end], [x0, x1, ENTRY.end-.06, ENTRY.end], [x0, x1, ENTRY.pad-.06, ENTRY.pad]]) EDGES.push([a, b, north(e), north(c)]);
+}
+
+// Ringhiera sul lato cucina: tutto il bordo del terrazzo e il balcone ovest fino alla scala, alta 1 m
+{
+  const bar = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ironMat); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; statics.add(b); };
+  const fence = (x0, z0, x1, z1) => {
+    const L = Math.hypot(x1-x0, z1-z0), alongX = z0 === z1, n = Math.round(L/.11), every = Math.max(1, Math.round(n/Math.ceil(L/1.3)));
+    for (const [y, t] of [[.98, .04], [.13, .025]]) bar(alongX ? L+.04 : .045, t, alongX ? .045 : L+.04, (x0+x1)/2, y-t/2, (z0+z1)/2);
+    for (let i = 0; i <= n; i++) { const w = i % every && i < n ? .014 : .04; bar(w, .90, w, x0+(x1-x0)*i/n, .515, z0+(z1-z0)*i/n); }
+  };
+  fence(-.27, -3.72, 8.17, -3.72); fence(8.17, -3.72, 8.17, -3.07); fence(8.17, -3.07, 11.87, -3.07);
+  fence(-.27, -3.72, -.27, -.37); fence(11.87, -3.07, 11.87, -.57);
+  fence(11.97, 1.50, 13.27, 1.50); fence(13.27, 1.50, 13.27, ENTRY.top);
 }
 
 let walls = buildWalls(Infinity);
@@ -987,6 +1002,33 @@ const lowUnit = (g, w, d) => {                      // mobili bassi sotto la fin
   for (let i = 0; i < 4; i++) { bx(g, w/4-.012, .72, .018, -w/2+w/4*(i+.5), .09, d/2-.009, C.kitchen); bx(g, .014, .2, .012, -w/2+w/4*(i+.5)+(i%2 ? -1 : 1)*(w/8-.05), .56, d/2-.002, C.oakDark); }
   cy(g, .05, .04, .09, w/2-.15, .85, 0, C.pot); ball(g, .08, w/2-.15, 1.0, 0, C.leaf2);
 };
+/* --- angolo sul terrazzo della cucina: gazebo 2,40 x 2,20 m con tavolino e due sedie --- */
+const bistro = (g, w) => {
+  const top = ST === 'l' ? C.marble : C.oak;
+  cy(g, w/2, w/2, .03, 0, .71, 0, top); cy(g, .025, .025, .69, 0, .02, 0, C.dark); cy(g, .20, .22, .02, 0, 0, 0, C.dark);
+  for (const s of [-1,1]) { cy(g, .07, .06, .01, s*.05, .74, s*.20, C.ceramic); cy(g, .035, .026, .06, s*.05, .75, s*.20, C.ceramic); }
+  cy(g, .035, .05, .13, -.14, .74, 0, C.pot); branches(g, -.14, .85, 0, .20);
+};
+function gazebo(cx, cz, w, d) {
+  const y0 = -.03, H = 2.25, down = () => { PIECES.at(-1).g.position.y = y0; };       // il terrazzo è 3 cm più basso
+  for (const i of [-1,1]) for (const k of [-1,1]) {
+    put('Montante gazebo', 'gazebo', cx+i*(w/2-.04), cz+k*(d/2-.04), DOWN, .08, .08, g => add(g, new THREE.BoxGeometry(.08, H, .08), C.dark, 0, H/2, 0)); down();
+  }
+  const g = new THREE.Group(), beam = (a, h, b, x, y, z, m) => add(g, new THREE.BoxGeometry(a, h, b), m, x, y, z);
+  for (const k of [-1,1]) beam(w, .12, .06, 0, H-.06, k*(d/2-.04), C.dark);
+  for (const i of [-1,1]) beam(.06, .12, d, i*(w/2-.04), H-.06, 0, C.dark);
+  const n = 13; for (let i = 0; i < n; i++) beam(.035, .10, d+.16, -w/2+.10+(w-.20)*i/(n-1), H+.05, 0, C.oak);   // listelli distanziati: dall'alto si vede il tavolino
+  for (const i of [-1,1]) {                          // tende raccolte ai montanti verso il bordo del terrazzo
+    const geo = new THREE.PlaneGeometry(.34, H-.20, 40, 6), p = geo.attributes.position;
+    for (let j = 0; j < p.count; j++) p.setZ(j, Math.sin((p.getX(j)/.34)*Math.PI*11)*.022);
+    geo.computeVertexNormals(); add(g, geo, C.curtain, i*(w/2-.27), (H-.20)/2+.06, -d/2+.04);
+  }
+  g.position.set(cx, y0, cz); furniture.add(g);
+  put('Tavolino terrazzo', 'gazebo', cx, cz, DOWN, .72, .72, bistro); down();
+  put('Sedia terrazzo', 'gazebo', cx, cz-.58, DOWN, .46, .50, chair); down();
+  put('Sedia terrazzo', 'gazebo', cx, cz+.58, UP, .46, .50, chair); down();
+}
+
 /* --- bagni --- */
 const vanity = (g, w, d) => {
   bx(g, w, .46, d, 0, .34, 0, C.oak, .01); bx(g, w, .03, d, 0, .80, 0, C.worktop);
@@ -1070,6 +1112,7 @@ put('Cucina a parete', 'cucina', 7.55, 2.775, RIGHT, 2.95, .60, kitchen);
 put('Isola', 'isola', 9.30, 3.20, LEFT, 1.60, .90, island);
 put('Mobili bassi cucina', 'bassi', 11.40, 3.44, LEFT, 2.40, .40, lowUnit);
 rug(8.35, 3.05, .6, 1.9, C.rugPlain, C.rugEdge); pendant(9.30, 3.20, 1.85, .24);
+gazebo(10.35, -1.83, 2.40, 2.20);
 // Stanza ospiti
 rug(3.0, 1.70, 1.9, 2.1, C.rugPlain, C.rugEdge);
 put('Letto ospiti', 'letto-ospiti', 3.575, 1.70, LEFT, 1.50, 2.05, bed(C.sage));
@@ -1219,7 +1262,7 @@ for (const r of ROOMS) {
     `<b>${r.n}</b><span class="dim">${it(w)} × ${it(d)} m · </span>${(w*d).toFixed(1).replace('.', ',')} m²`);
 }
 label(3.9, -2.1, 'Terrazzo', 'ext'); label(9.9, 15.0, 'Terrazzo', 'ext');
-label(12.6, 7.54, 'Ingresso', 'ext'); label(13.9, 3.6, 'Scala', 'ext');
+label(12.6, 7.54, 'Ingresso', 'ext'); label(13.9, 11.4, 'Scala', 'ext');
 
 /* ---------------- cielo e terreno ---------------- */
 const SKY = { day:[0x9fc3dd, 0xf3e9d8], eve:[0x121b33, 0x3a3f55] };
@@ -1363,7 +1406,7 @@ for (const w of WALLS) {
 SOLID.push([7.65, 8.15, 5.67, 5.73], [9.05, 11.60, 5.67, 5.73]);               // vetrata, porta esclusa
 for (let i = 0; i <= 9; i++) { const x = 8.15 + Math.cos(1.25)*i*.1, z = 5.68 - Math.sin(1.25)*i*.1; SOLID.push([x-.03, x+.03, z-.03, z+.03]); }  // anta aperta
 SOLID.push([11.74, 11.81, 7.67, 8.39], [10.80, 11.74, 6.69, 6.80], [11.96, 12.00, 6.58, 6.62], [11.96, 12.00, 8.46, 8.50]);   // ingresso: vetro fisso, anta aperta, montanti
-const levelAt = (x, z) => x <= ENTRY.x[0] ? 0 : -ENTRY.drop * THREE.MathUtils.clamp((ENTRY.top-z)/(ENTRY.top-ENTRY.foot), 0, 1);   // si scende lungo la scala
+const levelAt = (x, z) => x <= ENTRY.x[0] ? 0 : -ENTRY.drop * THREE.MathUtils.clamp((ENTRY.top-north(z))/(ENTRY.top-ENTRY.foot), 0, 1);   // si scende lungo la scala
 SOLID.push([STAIR.x[0], STAIR.x[1], STAIR.z[0], STAIR.z[1]]);                  // vano scala
 const obstacles = () => furnOn ? [...SOLID, ...style.rects] : SOLID;
 
